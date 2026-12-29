@@ -12,14 +12,12 @@ concurrency:
   group: phoneagent-tipa-${{ github.ref }}
   cancel-in-progress: false
 
-env:
-  DSH_SOURCE: ${{ runner.temp }}/dsh-source
-
 jobs:
   build:
     runs-on: macos-26
     timeout-minutes: 150
     env:
+      DSH_SOURCE: ${{ runner.temp }}/dsh-source
       DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
       DSH_IOS_ENGINE_WORK: ${{ runner.temp }}/engine-work
       FLUTTER_VERSION: 3.47.7
