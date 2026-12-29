@@ -1,15 +1,15 @@
-name: PhoneAgent TIPA
+name: PhoneAgent SSH Remote TIPA
 
 on:
   workflow_dispatch:
   push:
-    branches: [phoneagent-integration]
+    branches: [phoneagent-ssh-remote]
 
 permissions:
   contents: write
 
 concurrency:
-  group: phoneagent-tipa-${{ github.ref }}
+  group: phoneagent-ssh-remote-tipa
   cancel-in-progress: true
 
 jobs:
@@ -27,12 +27,12 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Reconstruct the integrated dsh-Go source
+      - name: Reconstruct the SSH-remote integrated source
         run: |
           git clone --depth 1 --branch v2.3.0 https://github.com/ccch1mneyyy/dsh-Go.git "$DSH_SOURCE"
           test "$(git -C "$DSH_SOURCE" rev-parse HEAD)" = "6887ed0eb319a85e6316b33834aa3fe3e88939b0"
-          curl -fsSL "https://aka.doubaocdn.com/s/CSTJsgciU6" -o "$RUNNER_TEMP/integration.patch.xz"
-          echo "2ed1823e9842a01b14e94ca6b6be95d4785231e4feea769f03cfaf7b1ea25439  $RUNNER_TEMP/integration.patch.xz" | shasum -a 256 -c -
+          curl -fsSL "https://aka.doubaocdn.com/s/1gmscWrAth" -o "$RUNNER_TEMP/integration.patch.xz"
+          echo "f1080ec6f5cdb634bbb987647b66c1a94e23e04e8da0c311335f1028efb769a2  $RUNNER_TEMP/integration.patch.xz" | shasum -a 256 -c -
           xz -dc "$RUNNER_TEMP/integration.patch.xz" > "$RUNNER_TEMP/integration.patch"
           git -C "$DSH_SOURCE" apply --check "$RUNNER_TEMP/integration.patch"
           git -C "$DSH_SOURCE" apply "$RUNNER_TEMP/integration.patch"
@@ -98,8 +98,8 @@ jobs:
       - name: Upload the TIPA
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: DSH-Go-PhoneAgent-iOS16.1-TrollStore
-          path: ${{ runner.temp }}/dsh-source/dist/DSH-Go-PhoneAgent-iOS16.1.tipa
+          name: DSH-Go-PhoneAgent-SSH-Remote-iOS16.1-TrollStore
+          path: ${{ github.workspace }}/../dsh-source/dist/DSH-Go-PhoneAgent-iOS16.1.tipa
           if-no-files-found: error
           compression-level: 0
           retention-days: 30
@@ -108,8 +108,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag="phoneagent-ios16.1-${{ github.run_number }}-${{ github.run_attempt }}"
+          tag="phoneagent-ssh-ios16.1-${{ github.run_number }}-${{ github.run_attempt }}"
           gh release create "$tag" "$DSH_SOURCE/dist/DSH-Go-PhoneAgent-iOS16.1.tipa" \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            --title "DSH Go + PhoneAgent · iOS 16.1 · $tag" \
-            --notes "单 App TIPA：DSH Go 大脑，PhoneAgent 眼睛和手；小窗优先，不支持时自动回退录屏。目标环境为 iOS 16.1 巨魔。真机行为仍需目标设备验收。"
+            --title "DSH Go + PhoneAgent SSH Remote · iOS 16.1 · $tag" \
+            --notes "单 App TIPA：SSH 端 dsh 为大脑，iPhone 原生 PhoneAgent 执行截图/OCR、HID、小窗及必要时的录屏回退。复用现有 SSH 登录，不重新配对。目标环境为 iOS 16.1 巨魔；真机行为仍需目标设备验收。"
