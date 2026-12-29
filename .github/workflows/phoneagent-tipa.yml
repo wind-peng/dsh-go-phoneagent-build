@@ -1,0 +1,119 @@
+name: PhoneAgent TIPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [phoneagent-integration]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: phoneagent-tipa-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  DSH_SOURCE: ${{ runner.temp }}/dsh-source
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 150
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+      DSH_IOS_ENGINE_WORK: ${{ runner.temp }}/engine-work
+      FLUTTER_VERSION: 3.47.7
+      FLUTTER_SHA256: dd9da574c3168460550117eb0e8dd0313ae934fabf64a82a6d557fff5fd1422e
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Reconstruct the integrated dsh-Go source
+        run: |
+          git clone --depth 1 --branch v2.3.0 https://github.com/ccch1mneyyy/dsh-Go.git "$DSH_SOURCE"
+          test "$(git -C "$DSH_SOURCE" rev-parse HEAD)" = "6887ed0eb319a85e6316b33834aa3fe3e88939b0"
+          curl -fsSL "https://aka.doubaocdn.com/s/CSTJsgciU6" -o "$RUNNER_TEMP/integration.patch.xz"
+          echo "2ed1823e9842a01b14e94ca6b6be95d4785231e4feea769f03cfaf7b1ea25439  $RUNNER_TEMP/integration.patch.xz" | shasum -a 256 -c -
+          xz -dc "$RUNNER_TEMP/integration.patch.xz" > "$RUNNER_TEMP/integration.patch"
+          git -C "$DSH_SOURCE" apply --check "$RUNNER_TEMP/integration.patch"
+          git -C "$DSH_SOURCE" apply "$RUNNER_TEMP/integration.patch"
+          git -C "$DSH_SOURCE" status --short
+
+      - name: Show the toolchain
+        run: |
+          sw_vers
+          xcodebuild -version
+          xcodebuild -showsdks | grep -i iphone
+
+      - name: Restore Flutter SDK
+        id: flutter-sdk
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/flutter-ios-sdk
+          key: ${{ runner.os }}-${{ runner.arch }}-flutter-${{ env.FLUTTER_VERSION }}-${{ env.FLUTTER_SHA256 }}
+
+      - name: Install Flutter
+        if: steps.flutter-sdk.outputs.cache-hit != 'true'
+        run: |
+          archive="flutter_macos_arm64_${FLUTTER_VERSION}-stable.zip"
+          curl -fsSL -o "$RUNNER_TEMP/$archive" \
+            "https://storage.googleapis.com/flutter_infra_release/releases/stable/macos/$archive"
+          echo "$FLUTTER_SHA256  $RUNNER_TEMP/$archive" | shasum -a 256 -c -
+          mkdir -p ~/flutter-ios-sdk
+          unzip -q "$RUNNER_TEMP/$archive" -x 'flutter/bin/cache/artifacts/engine/android-*/*' -d ~/flutter-ios-sdk
+
+      - name: Save Flutter SDK
+        if: steps.flutter-sdk.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/flutter-ios-sdk
+          key: ${{ steps.flutter-sdk.outputs.cache-primary-key }}
+
+      - name: Put Flutter on PATH
+        run: echo "$HOME/flutter-ios-sdk/flutter/bin" >> "$GITHUB_PATH"
+
+      - name: Resolve Dart dependencies
+        run: |
+          flutter --version
+          python3 "$DSH_SOURCE/app/tool/l10n_merge.py" --no-gen
+          cd "$DSH_SOURCE/app"
+          flutter pub get --enforce-lockfile
+          flutter gen-l10n
+
+      - name: Prepare the on-device DSH engine
+        run: bash "$DSH_SOURCE/tooling/ios/prepare-engine.sh"
+
+      - name: Install native packaging tools
+        run: |
+          brew install llvm lld ldid
+          python3 -m venv "$RUNNER_TEMP/ish-tools"
+          "$RUNNER_TEMP/ish-tools/bin/pip" install meson==1.7.2 ninja==1.11.1.4
+          echo "$RUNNER_TEMP/ish-tools/bin" >> "$GITHUB_PATH"
+          echo "$(brew --prefix llvm)/bin" >> "$GITHUB_PATH"
+          echo "$(brew --prefix lld)/bin" >> "$GITHUB_PATH"
+
+      - name: Archive and inspect the device app
+        run: cd "$DSH_SOURCE" && bash tooling/ios/check-archive.sh
+
+      - name: Sign and package the TrollStore TIPA
+        run: cd "$DSH_SOURCE" && bash tooling/ios/package-phoneagent-tipa.sh
+
+      - name: Upload the TIPA
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: DSH-Go-PhoneAgent-iOS16.1-TrollStore
+          path: ${{ runner.temp }}/dsh-source/dist/DSH-Go-PhoneAgent-iOS16.1.tipa
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
+
+      - name: Publish the TIPA release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="phoneagent-ios16.1-${{ github.run_number }}-${{ github.run_attempt }}"
+          gh release create "$tag" "$DSH_SOURCE/dist/DSH-Go-PhoneAgent-iOS16.1.tipa" \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "DSH Go + PhoneAgent · iOS 16.1 · $tag" \
+            --notes "单 App TIPA：DSH Go 大脑，PhoneAgent 眼睛和手；小窗优先，不支持时自动回退录屏。目标环境为 iOS 16.1 巨魔。真机行为仍需目标设备验收。"
