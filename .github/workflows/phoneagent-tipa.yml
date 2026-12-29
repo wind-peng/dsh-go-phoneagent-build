@@ -17,9 +17,9 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 150
     env:
-      DSH_SOURCE: ${{ runner.temp }}/dsh-source
+      DSH_SOURCE: ${{ github.workspace }}/../dsh-source
       DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
-      DSH_IOS_ENGINE_WORK: ${{ runner.temp }}/engine-work
+      DSH_IOS_ENGINE_WORK: ${{ github.workspace }}/../engine-work
       FLUTTER_VERSION: 3.47.7
       FLUTTER_SHA256: dd9da574c3168460550117eb0e8dd0313ae934fabf64a82a6d557fff5fd1422e
     steps:
