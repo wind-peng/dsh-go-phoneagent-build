@@ -84,12 +84,10 @@ jobs:
 
       - name: Install native packaging tools
         run: |
-          brew install llvm lld ldid
+          brew install ldid
           python3 -m venv "$RUNNER_TEMP/ish-tools"
           "$RUNNER_TEMP/ish-tools/bin/pip" install meson==1.7.2 ninja==1.11.1.4
           echo "$RUNNER_TEMP/ish-tools/bin" >> "$GITHUB_PATH"
-          echo "$(brew --prefix llvm)/bin" >> "$GITHUB_PATH"
-          echo "$(brew --prefix lld)/bin" >> "$GITHUB_PATH"
 
       - name: Archive and inspect the device app
         run: cd "$DSH_SOURCE" && bash tooling/ios/check-archive.sh
