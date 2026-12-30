@@ -31,8 +31,8 @@ jobs:
         run: |
           git clone --depth 1 --branch v2.3.0 https://github.com/ccch1mneyyy/dsh-Go.git "$DSH_SOURCE"
           test "$(git -C "$DSH_SOURCE" rev-parse HEAD)" = "6887ed0eb319a85e6316b33834aa3fe3e88939b0"
-          curl -fsSL "https://aka.doubaocdn.com/s/1gmscWrAth" -o "$RUNNER_TEMP/integration.patch.xz"
-          echo "f1080ec6f5cdb634bbb987647b66c1a94e23e04e8da0c311335f1028efb769a2  $RUNNER_TEMP/integration.patch.xz" | shasum -a 256 -c -
+          curl -fsSL "https://aka.doubaocdn.com/s/eJC2nLhUZA" -o "$RUNNER_TEMP/integration.patch.xz"
+          echo "14bee344947da43d6eda46f81dccd6e8ffe0a0c4868584f6ba1add4f7531829a  $RUNNER_TEMP/integration.patch.xz" | shasum -a 256 -c -
           xz -dc "$RUNNER_TEMP/integration.patch.xz" > "$RUNNER_TEMP/integration.patch"
           git -C "$DSH_SOURCE" apply --check "$RUNNER_TEMP/integration.patch"
           git -C "$DSH_SOURCE" apply "$RUNNER_TEMP/integration.patch"
