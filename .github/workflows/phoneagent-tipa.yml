@@ -31,11 +31,27 @@ jobs:
         run: |
           git clone --depth 1 --branch v2.3.0 https://github.com/ccch1mneyyy/dsh-Go.git "$DSH_SOURCE"
           test "$(git -C "$DSH_SOURCE" rev-parse HEAD)" = "6887ed0eb319a85e6316b33834aa3fe3e88939b0"
-          curl -fsSL "https://aka.doubaocdn.com/s/3u7WKFzgOW" -o "$RUNNER_TEMP/integration.patch.xz"
-          echo "ddd466e0c615d843da4a02f1a7f5cc74b3a75d1365b28c2e652e861157652130  $RUNNER_TEMP/integration.patch.xz" | shasum -a 256 -c -
+          curl -fsSL --retry 5 --retry-all-errors --connect-timeout 30 "https://aka.doubaocdn.com/s/eJC2nLhUZA" -o "$RUNNER_TEMP/integration.patch.xz"
+          echo "14bee344947da43d6eda46f81dccd6e8ffe0a0c4868584f6ba1add4f7531829a  $RUNNER_TEMP/integration.patch.xz" | shasum -a 256 -c -
           xz -dc "$RUNNER_TEMP/integration.patch.xz" > "$RUNNER_TEMP/integration.patch"
           git -C "$DSH_SOURCE" apply --check "$RUNNER_TEMP/integration.patch"
           git -C "$DSH_SOURCE" apply "$RUNNER_TEMP/integration.patch"
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("$DSH_SOURCE/app/ios/Runner/IOSPhoneAgentActions.swift")
+          s = p.read_text()
+          changes = [
+              ('UIScreen.mainScreen.bounds.size', 'UIScreen.main.bounds.size'),
+              ('return items.compactMap { item in', 'return items.compactMap { item -> IOSPhoneScreen.Text? in'),
+              ('DSHPhoneAgentRuntime.tapAtNormalizedX(values["x"] as? Double ?? -1,', 'DSHPhoneAgentRuntime.tap(atNormalizedX: values["x"] as? Double ?? -1,'),
+              ('DSHPhoneAgentRuntime.swipeFromX(values["fromX"] as? Double ?? -1,', 'DSHPhoneAgentRuntime.swipeFrom(x: values["fromX"] as? Double ?? -1,'),
+          ]
+          for old, new in changes:
+              assert s.count(old) == 1, (old, s.count(old))
+              s = s.replace(old, new)
+          p.write_text(s)
+          PY
+          git -C "$DSH_SOURCE" diff --check
           git -C "$DSH_SOURCE" status --short
 
       - name: Show the toolchain
@@ -55,7 +71,7 @@ jobs:
         if: steps.flutter-sdk.outputs.cache-hit != 'true'
         run: |
           archive="flutter_macos_${FLUTTER_VERSION}-stable.zip"
-          curl -fsSL -o "$RUNNER_TEMP/$archive" \
+          curl -fsSL --retry 5 --retry-all-errors --connect-timeout 30 -o "$RUNNER_TEMP/$archive" \
             "https://storage.googleapis.com/flutter_infra_release/releases/stable/macos/$archive"
           echo "$FLUTTER_SHA256  $RUNNER_TEMP/$archive" | shasum -a 256 -c -
           mkdir -p ~/flutter-ios-sdk
