@@ -37,8 +37,9 @@ jobs:
           git -C "$DSH_SOURCE" apply --check "$RUNNER_TEMP/integration.patch"
           git -C "$DSH_SOURCE" apply "$RUNNER_TEMP/integration.patch"
           python3 - <<'PY'
+          import os
           from pathlib import Path
-          p = Path("$DSH_SOURCE/app/ios/Runner/IOSPhoneAgentActions.swift")
+          p = Path(os.environ["DSH_SOURCE"]) / "app/ios/Runner/IOSPhoneAgentActions.swift"
           s = p.read_text()
           changes = [
               ('UIScreen.mainScreen.bounds.size', 'UIScreen.main.bounds.size'),
