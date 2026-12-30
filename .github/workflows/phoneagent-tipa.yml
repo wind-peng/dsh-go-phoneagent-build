@@ -46,6 +46,7 @@ jobs:
               ('return items.compactMap { item in', 'return items.compactMap { item -> IOSPhoneScreen.Text? in'),
               ('DSHPhoneAgentRuntime.tapAtNormalizedX(values["x"] as? Double ?? -1,', 'DSHPhoneAgentRuntime.tap(atNormalizedX: values["x"] as? Double ?? -1,'),
               ('DSHPhoneAgentRuntime.swipeFromX(values["fromX"] as? Double ?? -1,', 'DSHPhoneAgentRuntime.swipeFrom(x: values["fromX"] as? Double ?? -1,'),
+              ('IOSPhoneScreen.Text(text: text, bounds: bounds, alternatives: [])', 'IOSPhoneScreen.Text(text: text, bounds: bounds, confidence: (item["confidence"] as? Float) ?? 1.0, alternatives: [])'),
           ]
           for old, new in changes:
               assert s.count(old) == 1, (old, s.count(old))
