@@ -210,7 +210,7 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: DSH-Go-PhoneAgent-SSH-Remote-iOS16.1-TrollStore
-          path: ${{ github.workspace }}/../dsh-source/dist/DSH-Go-PhoneAgent-iOS16.1.tipa
+          path: /Users/runner/work/dsh-go-phoneagent-build/dsh-source/dist/DSH-Go-PhoneAgent-iOS16.1.tipa
           if-no-files-found: error
           compression-level: 0
           retention-days: 30
