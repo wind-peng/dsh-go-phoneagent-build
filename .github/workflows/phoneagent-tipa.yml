@@ -9,7 +9,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: phoneagent-ssh-remote-tipa
+  group: phoneagent-ssh-remote-tipa-${{ github.sha }}
   cancel-in-progress: true
 
 jobs:
