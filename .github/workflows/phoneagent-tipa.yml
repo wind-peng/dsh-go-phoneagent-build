@@ -22,16 +22,23 @@ jobs:
       DSH_IOS_ENGINE_WORK: ${{ github.workspace }}/../engine-work
       FLUTTER_VERSION: 3.47.7
       FLUTTER_SHA256: 17d39b000a5d0681e3f7b61a105a36f6f31dd41ab9073f625fd466f38035f901
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+      HOMEBREW_NO_INSTALL_CLEANUP: "1"
+      npm_config_fetch_timeout: "180000"
+      npm_config_fetch_retries: "5"
+      npm_config_fetch_retry_mintimeout: "10000"
+      npm_config_fetch_retry_maxtimeout: "120000"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: Reconstruct the SSH-remote integrated source
+        timeout-minutes: 15
         run: |
           git clone --depth 1 --branch v2.3.0 https://github.com/ccch1mneyyy/dsh-Go.git "$DSH_SOURCE"
           test "$(git -C "$DSH_SOURCE" rev-parse HEAD)" = "6887ed0eb319a85e6316b33834aa3fe3e88939b0"
-          curl -fsSL --retry 5 --retry-all-errors --connect-timeout 30 "https://aka.doubaocdn.com/s/eJC2nLhUZA" -o "$RUNNER_TEMP/integration.patch.xz"
+          curl -fsSL --retry 5 --retry-all-errors --connect-timeout 30 --max-time 300 "https://aka.doubaocdn.com/s/eJC2nLhUZA" -o "$RUNNER_TEMP/integration.patch.xz"
           echo "14bee344947da43d6eda46f81dccd6e8ffe0a0c4868584f6ba1add4f7531829a  $RUNNER_TEMP/integration.patch.xz" | shasum -a 256 -c -
           xz -dc "$RUNNER_TEMP/integration.patch.xz" > "$RUNNER_TEMP/integration.patch"
           git -C "$DSH_SOURCE" apply --check "$RUNNER_TEMP/integration.patch"
@@ -39,7 +46,8 @@ jobs:
           python3 - <<'PY'
           import os
           from pathlib import Path
-          p = Path(os.environ["DSH_SOURCE"]) / "app/ios/Runner/IOSPhoneAgentActions.swift"
+          root = Path(os.environ["DSH_SOURCE"])
+          p = root / "app/ios/Runner/IOSPhoneAgentActions.swift"
           s = p.read_text()
           changes = [
               ('UIScreen.mainScreen.bounds.size', 'UIScreen.main.bounds.size'),
@@ -52,7 +60,7 @@ jobs:
               assert s.count(old) == 1, (old, s.count(old))
               s = s.replace(old, new)
           p.write_text(s)
-          q = Path(os.environ["DSH_SOURCE"]) / "tooling/ios/check-archive.sh"
+          q = root / "tooling/ios/check-archive.sh"
           t = q.read_text()
           for old, new in [
               ('tail -5 "$log"', 'tail -120 "$log"'),
@@ -61,6 +69,12 @@ jobs:
               assert t.count(old) == 1, (old, t.count(old))
               t = t.replace(old, new)
           q.write_text(t)
+          r = root / "tooling/ios/prepare-engine.sh"
+          u = r.read_text()
+          old = "curl -fsSL --retry 3"
+          assert u.count(old) == 2, u.count(old)
+          u = u.replace(old, "curl -fsSL --connect-timeout 30 --max-time 900 --retry 5 --retry-all-errors --retry-delay 10")
+          r.write_text(u)
           PY
           git -C "$DSH_SOURCE" diff --check
           git -C "$DSH_SOURCE" status --short
@@ -99,6 +113,7 @@ jobs:
         run: echo "$HOME/flutter-ios-sdk/flutter/bin" >> "$GITHUB_PATH"
 
       - name: Resolve Dart dependencies
+        timeout-minutes: 20
         run: |
           flutter --version
           python3 "$DSH_SOURCE/app/tool/l10n_merge.py" --no-gen
@@ -114,6 +129,7 @@ jobs:
           key: engine-work-v1-node24.22.1-npmcache
 
       - name: Prepare the on-device DSH engine
+        timeout-minutes: 30
         run: bash "$DSH_SOURCE/tooling/ios/prepare-engine.sh"
 
       - name: Save engine work cache
@@ -127,13 +143,21 @@ jobs:
         id: tools-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ${{ runner.temp }}/pack-tools
-          key: pack-tools-v1-ldid-meson1.7.2-ninja1.11.1.4
+          path: |
+            /usr/local/opt/llvm
+            /usr/local/Cellar/llvm
+            /usr/local/opt/lld
+            /usr/local/Cellar/lld
+            /usr/local/opt/ldid
+            /usr/local/Cellar/ldid
+            ${{ runner.temp }}/pack-tools
+          key: pack-tools-v2-llvm-lld-ldid-meson1.7.2-ninja1.11.1.4
 
       - name: Install native packaging tools
         if: steps.tools-cache.outputs.cache-hit != 'true'
+        timeout-minutes: 40
         run: |
-          brew install ldid
+          brew install ldid lld llvm
           mkdir -p "$RUNNER_TEMP/pack-tools/bin"
           cp "$(command -v ldid)" "$RUNNER_TEMP/pack-tools/bin/ldid"
           python3 -m venv "$RUNNER_TEMP/pack-tools/ish-tools"
@@ -143,13 +167,26 @@ jobs:
         if: steps.tools-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ${{ runner.temp }}/pack-tools
+          path: |
+            /usr/local/opt/llvm
+            /usr/local/Cellar/llvm
+            /usr/local/opt/lld
+            /usr/local/Cellar/lld
+            /usr/local/opt/ldid
+            /usr/local/Cellar/ldid
+            ${{ runner.temp }}/pack-tools
           key: ${{ steps.tools-cache.outputs.cache-primary-key }}
 
       - name: Put native packaging tools on PATH
         run: |
+          echo "/usr/local/opt/llvm/bin" >> "$GITHUB_PATH"
+          echo "/usr/local/opt/lld/bin" >> "$GITHUB_PATH"
           echo "$RUNNER_TEMP/pack-tools/bin" >> "$GITHUB_PATH"
           echo "$RUNNER_TEMP/pack-tools/ish-tools/bin" >> "$GITHUB_PATH"
+          test -x /usr/local/opt/llvm/bin/clang
+          test -x /usr/local/opt/lld/bin/ld.lld
+          /usr/local/opt/lld/bin/ld.lld --version
+          /usr/local/opt/llvm/bin/clang --version | head -1
 
       - name: Restore built DSH engine artifacts
         id: engine-build-cache
@@ -161,6 +198,7 @@ jobs:
             engine-build-
 
       - name: Archive and inspect the device app
+        timeout-minutes: 75
         run: cd "$DSH_SOURCE" && bash tooling/ios/check-archive.sh
 
       - name: Save built DSH engine artifacts
@@ -171,6 +209,7 @@ jobs:
           key: ${{ steps.engine-build-cache.outputs.cache-primary-key }}
 
       - name: Sign and package the TrollStore TIPA
+        timeout-minutes: 15
         run: cd "$DSH_SOURCE" && bash tooling/ios/package-phoneagent-tipa.sh
 
       - name: Upload the TIPA
