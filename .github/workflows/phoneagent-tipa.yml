@@ -52,6 +52,15 @@ jobs:
               assert s.count(old) == 1, (old, s.count(old))
               s = s.replace(old, new)
           p.write_text(s)
+          q = Path(os.environ["DSH_SOURCE"]) / "tooling/ios/check-archive.sh"
+          t = q.read_text()
+          for old, new in [
+              ('tail -5 "$log"', 'tail -120 "$log"'),
+              ("grep -E 'error:|\\(Xcode\\):|\\*\\* ARCHIVE'", "grep -E 'error:|\\(Xcode\\):|\\*\\* ARCHIVE|FAILED|Traceback|RuntimeError|fatal'"),
+          ]:
+              assert t.count(old) == 1, (old, t.count(old))
+              t = t.replace(old, new)
+          q.write_text(t)
           PY
           git -C "$DSH_SOURCE" diff --check
           git -C "$DSH_SOURCE" status --short
@@ -97,18 +106,69 @@ jobs:
           flutter pub get --enforce-lockfile
           flutter gen-l10n
 
+      - name: Restore engine work cache
+        id: engine-work-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ github.workspace }}/../engine-work
+          key: engine-work-v1-node24.22.1-npmcache
+
       - name: Prepare the on-device DSH engine
         run: bash "$DSH_SOURCE/tooling/ios/prepare-engine.sh"
 
+      - name: Save engine work cache
+        if: steps.engine-work-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ github.workspace }}/../engine-work
+          key: ${{ steps.engine-work-cache.outputs.cache-primary-key }}
+
+      - name: Restore native packaging tools
+        id: tools-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/pack-tools
+          key: pack-tools-v1-ldid-meson1.7.2-ninja1.11.1.4
+
       - name: Install native packaging tools
+        if: steps.tools-cache.outputs.cache-hit != 'true'
         run: |
           brew install ldid
-          python3 -m venv "$RUNNER_TEMP/ish-tools"
-          "$RUNNER_TEMP/ish-tools/bin/pip" install meson==1.7.2 ninja==1.11.1.4
-          echo "$RUNNER_TEMP/ish-tools/bin" >> "$GITHUB_PATH"
+          mkdir -p "$RUNNER_TEMP/pack-tools/bin"
+          cp "$(command -v ldid)" "$RUNNER_TEMP/pack-tools/bin/ldid"
+          python3 -m venv "$RUNNER_TEMP/pack-tools/ish-tools"
+          "$RUNNER_TEMP/pack-tools/ish-tools/bin/pip" install meson==1.7.2 ninja==1.11.1.4
+
+      - name: Save native packaging tools
+        if: steps.tools-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/pack-tools
+          key: ${{ steps.tools-cache.outputs.cache-primary-key }}
+
+      - name: Put native packaging tools on PATH
+        run: |
+          echo "$RUNNER_TEMP/pack-tools/bin" >> "$GITHUB_PATH"
+          echo "$RUNNER_TEMP/pack-tools/ish-tools/bin" >> "$GITHUB_PATH"
+
+      - name: Restore built DSH engine artifacts
+        id: engine-build-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ github.workspace }}/../dsh-source/app/ios/Engine/build
+          key: engine-build-${{ github.sha }}-a${{ github.run_attempt }}
+          restore-keys: |
+            engine-build-
 
       - name: Archive and inspect the device app
         run: cd "$DSH_SOURCE" && bash tooling/ios/check-archive.sh
+
+      - name: Save built DSH engine artifacts
+        if: always() && steps.engine-build-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ github.workspace }}/../dsh-source/app/ios/Engine/build
+          key: ${{ steps.engine-build-cache.outputs.cache-primary-key }}
 
       - name: Sign and package the TrollStore TIPA
         run: cd "$DSH_SOURCE" && bash tooling/ios/package-phoneagent-tipa.sh
